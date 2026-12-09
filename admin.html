@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Whipzel 설문 결과</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#f7f6f4;--card:#fff;--ink:#1d1b1c;--soft:#6b6567;--red:#c3132f;--line:#e6e2e0}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 "Noto Sans KR",system-ui,sans-serif}
+main{max-width:1000px;margin:auto;padding:clamp(24px,4vw,48px) max(4vw,16px)}
+.sub{color:var(--red);font-weight:700;font-size:14px;margin:0 0 6px}
+h1{font-size:clamp(24px,3vw,30px);margin:0 0 6px}
+h2{font-size:17px;margin:0 0 12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:clamp(16px,2.5vw,24px);margin-bottom:16px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.msg{font-size:13px;color:var(--soft)}
+.msg.err{color:var(--red);font-weight:500}
+input{font:inherit;font-size:16px;border:1.5px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--bg);min-width:240px}
+.btn{font:inherit;font-weight:700;min-height:44px;padding:0 20px;border-radius:999px;border:2px solid var(--red);background:var(--red);color:#fff;cursor:pointer}
+.btn.ghost{background:transparent;color:var(--red)}
+.kpi{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.kpi div{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+.kpi b{display:block;font-size:30px;line-height:1.2}
+.kpi span{font-size:13px;color:var(--soft)}
+.bar{display:grid;grid-template-columns:minmax(0,1fr) 140px 44px;gap:10px;align-items:center;padding:6px 0;border-top:1px dashed var(--line);font-size:14px}
+.bar:first-of-type{border-top:0}
+.track{height:10px;background:var(--bg);border-radius:99px;overflow:hidden}
+.fill{height:100%;background:var(--red);border-radius:99px}
+.bar b{text-align:right;font-variant-numeric:tabular-nums}
+.tbl{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13px;white-space:nowrap}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left}
+th{color:var(--soft);font-weight:500;position:sticky;top:0;background:var(--card)}
+td.n{text-align:center;font-variant-numeric:tabular-nums}
+td.note{white-space:normal;min-width:240px}
+.empty{color:var(--soft);text-align:center;padding:24px}
+[hidden]{display:none!important}
+@media(max-width:640px){.kpi{grid-template-columns:1fr}.bar{grid-template-columns:minmax(0,1fr) 80px 40px}}
+</style>
+</head>
+<body>
+<main>
+  <p class="sub">Whipzel · All in Body Scrub Slime</p>
+  <h1>설문 결과</h1>
+  <p class="msg" id="stat">담당자 전용 페이지입니다.</p>
+
+  <section class="card" id="login">
+    <h2>열람 키</h2>
+    <form class="row" id="lf">
+      <input type="password" id="key" placeholder="Code.gs의 ADMIN_KEY" autocomplete="off">
+      <button class="btn" type="submit">결과 보기</button>
+    </form>
+    <p class="msg" id="lmsg"></p>
+  </section>
+
+  <div id="board" hidden>
+    <div class="kpi" style="margin-bottom:16px">
+      <div><b id="cnt">0</b><span>응답 수</span></div>
+      <div><b id="avg">-</b><span>전체 평균 (5점 만점)</span></div>
+      <div><b id="last">-</b><span>마지막 응답</span></div>
+    </div>
+    <section class="card"><h2>문항별 평균</h2><div id="bars"></div></section>
+    <section class="card">
+      <div class="row" style="justify-content:space-between;margin-bottom:8px">
+        <h2 style="margin:0">응답 목록</h2>
+        <div class="row"><button class="btn ghost" id="csv" type="button">CSV 받기</button><button class="btn ghost" id="out" type="button">잠금</button></div>
+      </div>
+      <div class="tbl"><table><thead id="th"></thead><tbody id="tb"></tbody></table></div>
+    </section>
+  </div>
+</main>
+<script>
+// index.html과 같은 Apps Script 웹 앱 URL
+const SUBMIT_URL = 'https://script.google.com/macros/s/AKfycbwgO3cK54ha6a6Dd_H-eSIKFyORlsEiM9QB3Fp2UkrZR3gJgmaUVFGUSYRvzkVrwjov/exec';
+const REFRESH_SEC = 10;
+
+const Q=['각질 제거','피부결 정돈','알갱이 양·자극','노폐물 세정','잔여감 없음','건조함 없음','촉촉함','고른 발림','크림 변화','첫향','향 세기','잔향'];
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=iso=>{const d=new Date(iso);return isNaN(d)?esc(iso):d.toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})};
+const mean=a=>{a=a.filter(v=>typeof v==='number'&&!isNaN(v));return a.length?a.reduce((x,y)=>x+y,0)/a.length:null};
+let key='',timer=null,rows=[];
+try{key=localStorage.getItem('whipzel_key')||''}catch(e){}
+
+async function load(){
+  try{
+    const res=await fetch(SUBMIT_URL+'?key='+encodeURIComponent(key)+'&t='+Date.now());
+    const txt=await res.text();
+    let data;try{data=JSON.parse(txt)}catch(e){throw new Error('KEY')}
+    if(!data.ok)throw new Error('SERVER');
+    rows=data.rows;render();
+    $('login').hidden=true;$('board').hidden=false;
+    $('stat').className='msg';
+    $('stat').textContent=`${new Date().toLocaleTimeString('ko-KR')} 기준 · ${REFRESH_SEC}초마다 자동 새로고침`;
+    try{localStorage.setItem('whipzel_key',key)}catch(e){}
+    if(!timer)timer=setInterval(load,REFRESH_SEC*1000);
+  }catch(e){
+    if(e.message==='KEY'){stop();$('login').hidden=false;$('board').hidden=true;$('lmsg').textContent='열람 키가 맞지 않습니다.';$('lmsg').className='msg err';}
+    else{$('stat').textContent='불러오지 못했습니다. 잠시 후 다시 시도합니다.';$('stat').className='msg err';}
+  }
+}
+function stop(){clearInterval(timer);timer=null}
+
+function render(){
+  $('cnt').textContent=rows.length;
+  const all=mean(rows.map(r=>r.avg));
+  $('avg').textContent=all==null?'-':all.toFixed(2);
+  $('last').textContent=rows.length?fmt(rows[rows.length-1].time):'-';
+  $('bars').innerHTML=Q.map((t,i)=>{const m=mean(rows.map(r=>r.scores[i]));return `<div class="bar"><span>Q${i+1} ${t}</span><div class="track"><div class="fill" style="width:${m?m/5*100:0}%"></div></div><b>${m==null?'-':m.toFixed(1)}</b></div>`}).join('');
+  $('th').innerHTML=`<tr><th>제출</th><th>응답자</th><th>연령</th><th>스크럽 사용</th><th>사용 제품</th><th>선호 향</th>${Q.map((_,i)=>`<th>Q${i+1}</th>`).join('')}<th>평균</th><th>총평</th></tr>`;
+  $('tb').innerHTML=rows.length?rows.slice().reverse().map(r=>`<tr><td>${fmt(r.time)}</td><td>${esc(r.who)}</td><td class="n">${esc(r.age)}</td><td>${esc(r.use)}</td><td>${esc(r.product)}</td><td>${esc(r.scents)}</td>${r.scores.map(v=>`<td class="n">${v??''}</td>`).join('')}<td class="n"><b>${r.avg==null?'':r.avg.toFixed(2)}</b></td><td class="note">${esc(r.note)}</td></tr>`).join(''):`<tr><td colspan="${Q.length+8}" class="empty">아직 응답이 없습니다.</td></tr>`;
+}
+
+$('lf').addEventListener('submit',e=>{e.preventDefault();key=$('key').value.trim();$('lmsg').textContent='확인하는 중…';$('lmsg').className='msg';load()});
+$('out').onclick=()=>{stop();key='';try{localStorage.removeItem('whipzel_key')}catch(e){}$('board').hidden=true;$('login').hidden=false;$('key').value='';$('lmsg').textContent=''};
+$('csv').onclick=()=>{
+  const head=['제출시각','응답자','연령','스크럽 사용','사용 제품','선호 향',...Q.map((t,i)=>`Q${i+1} ${t}`),'평균','총평'];
+  const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
+  const body=rows.map(r=>[r.time,r.who,r.age,r.use,r.product,r.scents,...r.scores,r.avg,r.note].map(q).join(','));
+  const blob=new Blob(['\ufeff'+[head.map(q).join(','),...body].join('\n')],{type:'text/csv'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='whipzel_responses.csv';a.click();
+};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&key&&!$('board').hidden)load()});
+if(!SUBMIT_URL.startsWith('https://script.google.com/')){$('lmsg').textContent='admin.html의 SUBMIT_URL을 먼저 채워 주세요.';$('lmsg').className='msg err'}
+else if(key)load();
+</script>
+</body>
+</html>
